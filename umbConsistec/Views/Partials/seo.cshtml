@@ -8,10 +8,14 @@
         .FirstOrDefault(x => x.ContentType.Alias == "commonComponents");
 
     var favicon = commonComponent?.Value<IPublishedContent>("favicon");
+
+    var pageTitle = Model.Value<string>("pageTitle", fallback: Fallback.ToAncestors);
+    var pageMetaDescription = Model.Value<string>("pageMetaDescription", fallback: Fallback.ToAncestors);
+    var pageMetaKeywords = Model.Value<string>("pageMetaKeywords", fallback: Fallback.ToAncestors);
 }
 
-<title>@Model.Value("pageTitle")</title>
-<meta name="description" content="@Model.Value("pageMetaDescription")" />
-<meta name="keywords" content="@Model.Value("pageMetaKeywords")" />
+<title>@pageTitle</title>
+<meta name="description" content="@pageMetaDescription" />
+<meta name="keywords" content="@pageMetaKeywords" />
 
 <link rel="icon" type="image/x-icon" href="@favicon?.Url()" />

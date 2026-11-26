@@ -16,6 +16,8 @@ public sealed class ProtectedDownloadOptions
     public string ApiKey { get; set; } = "";
     public string PublicBaseUrl { get; set; } = "https://consistec.de";
     public ProtectedDownloadLinkExpiry LinkExpiry { get; set; } = ProtectedDownloadLinkExpiry.Weekly;
+    /// <summary>Max. outgoing mails per minute for the whole site (0 = no limit). Matches the SMTP server limit.</summary>
+    public int MailsPerMinute { get; set; } = 2;
 }
 
 public enum ProtectedDownloadLinkExpiry { Weekly, Fortnightly, Monthly }

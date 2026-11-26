@@ -99,4 +99,166 @@
         <RazorCompileOnPublish>false</RazorCompileOnPublish> -->
     </PropertyGroup>
 
+    <!--
+        Beim Publish die lokalen User Secrets in die veröffentlichte appsettings.json übernehmen.
+        Die appsettings.json im Repository bleibt dabei unverändert.
+        Schlüssel, die mit einem der Präfixe in PublishUserSecretsExclude beginnen, werden NICHT übernommen
+        (z. B. der lokale Connection String, damit er die Server-Konfiguration nicht überschreibt).
+    -->
+    <PropertyGroup>
+        <UserSecretsFile>$([System.Environment]::GetFolderPath(SpecialFolder.ApplicationData))\Microsoft\UserSecrets\$(UserSecretsId)\secrets.json</UserSecretsFile>
+        <PublishUserSecretsExclude Condition="'$(PublishUserSecretsExclude)' == ''">ConnectionStrings:</PublishUserSecretsExclude>
+    </PropertyGroup>
+
+    <UsingTask TaskName="MergeUserSecretsIntoAppSettings" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <SecretsFile ParameterType="System.String" Required="true" />
+            <AppSettingsFile ParameterType="System.String" Required="true" />
+            <ExcludePrefixes ParameterType="System.String" Required="false" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System" />
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Linq" />
+            <Using Namespace="System.Collections.Generic" />
+            <Using Namespace="System.Text.RegularExpressions" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                // Kleiner JSON-Parser/-Writer ohne externe Abhängigkeiten (läuft in dotnet- und VS-MSBuild).
+                Func<string, object> parse = null;
+                int pos = 0; string src = null;
+                Action ws = () => {
+                    while (pos < src.Length) {
+                        if (char.IsWhiteSpace(src[pos])) { pos++; continue; }
+                        if (src[pos] == '/' && pos + 1 < src.Length && src[pos + 1] == '/') { while (pos < src.Length && src[pos] != '\n') pos++; continue; }
+                        if (src[pos] == '/' && pos + 1 < src.Length && src[pos + 1] == '*') { pos = src.IndexOf("*/", pos + 2) + 2; continue; }
+                        break;
+                    }
+                };
+                Func<string> str = () => {
+                    var sb = new System.Text.StringBuilder(); pos++;
+                    while (src[pos] != '"') {
+                        char c = src[pos++];
+                        if (c == '\\') {
+                            char e = src[pos++];
+                            switch (e) {
+                                case 'n': sb.Append('\n'); break; case 'r': sb.Append('\r'); break;
+                                case 't': sb.Append('\t'); break; case 'b': sb.Append('\b'); break;
+                                case 'f': sb.Append('\f'); break;
+                                case 'u': sb.Append((char)Convert.ToInt32(src.Substring(pos, 4), 16)); pos += 4; break;
+                                default: sb.Append(e); break;
+                            }
+                        } else sb.Append(c);
+                    }
+                    pos++; return sb.ToString();
+                };
+                Func<object> val = null;
+                val = () => {
+                    ws(); char c = src[pos];
+                    if (c == '{') {
+                        var o = new List<KeyValuePair<string, object>>(); pos++; ws();
+                        if (src[pos] == '}') { pos++; return o; }
+                        while (true) {
+                            ws(); var k = str(); ws(); pos++; /* : */
+                            o.Add(new KeyValuePair<string, object>(k, val())); ws();
+                            if (src[pos] == ',') { pos++; ws(); if (src[pos] == '}') { pos++; return o; } continue; }
+                            pos++; return o;
+                        }
+                    }
+                    if (c == '[') {
+                        var a = new List<object>(); pos++; ws();
+                        if (src[pos] == ']') { pos++; return a; }
+                        while (true) {
+                            a.Add(val()); ws();
+                            if (src[pos] == ',') { pos++; ws(); if (src[pos] == ']') { pos++; return a; } continue; }
+                            pos++; return a;
+                        }
+                    }
+                    if (c == '"') return str();
+                    var m = Regex.Match(src.Substring(pos), @"^(true|false|null|-?[0-9.eE+\-]+)");
+                    pos += m.Length; return Tuple.Create(m.Value);
+                };
+                parse = text => { src = text; pos = 0; return val(); };
+
+                Func<string, string> esc = s => {
+                    var sb = new System.Text.StringBuilder("\"");
+                    foreach (var ch in s) {
+                        switch (ch) {
+                            case '"': sb.Append("\\\""); break; case '\\': sb.Append("\\\\"); break;
+                            case '\n': sb.Append("\\n"); break; case '\r': sb.Append("\\r"); break;
+                            case '\t': sb.Append("\\t"); break;
+                            default: if (ch < 0x20) sb.Append("\\u" + ((int)ch).ToString("x4")); else sb.Append(ch); break;
+                        }
+                    }
+                    return sb.Append('"').ToString();
+                };
+                Func<object, int, string> write = null;
+                write = (v, ind) => {
+                    string pad = new string(' ', ind * 2), pad2 = new string(' ', (ind + 1) * 2);
+                    var obj = v as List<KeyValuePair<string, object>>;
+                    if (obj != null) {
+                        if (obj.Count == 0) return "{}";
+                        return "{\n" + string.Join(",\n", obj.Select(p => pad2 + esc(p.Key) + ": " + write(p.Value, ind + 1))) + "\n" + pad + "}";
+                    }
+                    var arr = v as List<object>;
+                    if (arr != null) {
+                        if (arr.Count == 0) return "[]";
+                        return "[\n" + string.Join(",\n", arr.Select(x => pad2 + write(x, ind + 1))) + "\n" + pad + "]";
+                    }
+                    var raw = v as Tuple<string>;
+                    if (raw != null) return raw.Item1;
+                    return esc((string)v);
+                };
+
+                // Secrets flach einlesen (unterstützt flache "A:B:C"-Schlüssel und verschachtelte Objekte).
+                var flat = new List<KeyValuePair<string, object>>();
+                Action<string, object> flatten = null;
+                flatten = (prefix, v) => {
+                    var o = v as List<KeyValuePair<string, object>>;
+                    if (o != null) { foreach (var p in o) flatten(prefix == "" ? p.Key : prefix + ":" + p.Key, p.Value); return; }
+                    var a = v as List<object>;
+                    if (a != null) { for (int i = 0; i < a.Count; i++) flatten(prefix + ":" + i, a[i]); return; }
+                    flat.Add(new KeyValuePair<string, object>(prefix, v));
+                };
+                flatten("", parse(File.ReadAllText(SecretsFile)));
+
+                var excludes = (ExcludePrefixes ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToArray();
+                var root = (List<KeyValuePair<string, object>>)parse(File.ReadAllText(AppSettingsFile));
+                int count = 0;
+
+                foreach (var secret in flat) {
+                    if (excludes.Any(e => secret.Key.StartsWith(e, StringComparison.OrdinalIgnoreCase))) continue;
+                    var parts = secret.Key.Split(':');
+                    var node = root;
+                    for (int i = 0; i < parts.Length; i++) {
+                        int idx = node.FindIndex(p => string.Equals(p.Key, parts[i], StringComparison.OrdinalIgnoreCase));
+                        if (i == parts.Length - 1) {
+                            var entry = new KeyValuePair<string, object>(idx >= 0 ? node[idx].Key : parts[i], secret.Value);
+                            if (idx >= 0) node[idx] = entry; else node.Add(entry);
+                        } else {
+                            var child = idx >= 0 ? node[idx].Value as List<KeyValuePair<string, object>> : null;
+                            if (child == null) {
+                                child = new List<KeyValuePair<string, object>>();
+                                var entry = new KeyValuePair<string, object>(idx >= 0 ? node[idx].Key : parts[i], child);
+                                if (idx >= 0) node[idx] = entry; else node.Add(entry);
+                            }
+                            node = child;
+                        }
+                    }
+                    count++;
+                }
+
+                File.WriteAllText(AppSettingsFile, write(root, 0) + Environment.NewLine, new System.Text.UTF8Encoding(false));
+                Log.LogMessage(MessageImportance.High, "User Secrets: " + count + " Eintrag/Einträge in " + AppSettingsFile + " übernommen.");
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
+    <Target Name="MergeUserSecretsOnPublish" AfterTargets="CopyFilesToPublishDirectory" Condition="'$(UserSecretsId)' != ''">
+        <Warning Condition="!Exists('$(UserSecretsFile)')" Text="Keine User Secrets gefunden ($(UserSecretsFile)). Die veröffentlichte appsettings.json enthält keine Secrets." />
+        <MergeUserSecretsIntoAppSettings Condition="Exists('$(UserSecretsFile)') And Exists('$(PublishDir)appsettings.json')"
+                                         SecretsFile="$(UserSecretsFile)"
+                                         AppSettingsFile="$(PublishDir)appsettings.json"
+                                         ExcludePrefixes="$(PublishUserSecretsExclude)" />
+    </Target>
+
 </Project>

@@ -1837,8 +1837,46 @@ body.download-modal-open > .modal-backdrop {
     z-index: 10000;
 }
 
-.modal[data-download-modal] {
+.modal[data-download-modal],
+.modal[data-download-description-modal] {
     z-index: 10005;
+}
+
+/* Long download box descriptions: cut off after a few lines, full text in a modal ("read more"). */
+.download-box-description {
+    --download-box-lines: 6;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--download-box-lines);
+    line-clamp: var(--download-box-lines);
+    overflow: hidden;
+}
+
+.download-box-description > :last-child {
+    margin-bottom: 0;
+}
+
+/* More breathing room for long texts in the "read more" modal. */
+.modal[data-download-description-modal] .modal-header {
+    padding: 1.75rem 2.5rem 1.25rem;
+}
+
+.modal[data-download-description-modal] .modal-body {
+    padding: 1.5rem 2.5rem 2.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .modal[data-download-description-modal] .modal-header {
+        padding: 1.25rem 1.5rem 1rem;
+    }
+
+    .modal[data-download-description-modal] .modal-body {
+        padding: 1.25rem 1.5rem 1.75rem;
+    }
+}
+
+.download-box-readmore {
+    border-bottom-width: 1px !important;
 }
 
 [data-download-modal] .download-terms-checkbox {
@@ -1891,6 +1929,48 @@ body.download-modal-open > .modal-backdrop {
 .umb-block-grid__layout-item[data-content-element-type-alias="downloadBox"] .feature-box-content > :last-child {
     margin-top: auto !important;
     padding-top: 15px;
+}
+
+/* Download box with a background colour chosen in the CMS (--download-box-bg is set inline). */
+.feature-box.download-box-colored {
+    background-color: var(--download-box-bg);
+    border-radius: 6px;
+}
+
+/* Keep the icon circle visible on any coloured background. */
+.feature-box.download-box-colored .feature-box-icon-rounded {
+    background-color: #ffffff;
+}
+
+/* Dark backgrounds: light text, light icon (contrast is decided server-side, see BoxColor.cs). */
+.feature-box.download-box-dark .feature-box-content,
+.feature-box.download-box-dark .feature-box-content p,
+.feature-box.download-box-dark .feature-box-content span,
+.feature-box.download-box-dark .feature-box-content a,
+.feature-box.download-box-dark .feature-box-content .btn-link {
+    color: #ffffff !important;
+}
+
+.feature-box.download-box-dark .feature-box-content .btn-link {
+    border-bottom-color: #ffffff !important;
+}
+
+.feature-box.download-box-dark .feature-box-icon-rounded {
+    background-color: rgba(255, 255, 255, 0.15);
+    box-shadow: none !important;
+}
+
+.feature-box.download-box-dark .feature-box-icon-rounded i {
+    color: #ffffff !important;
+}
+
+/* On hover the circle fills white and the icon takes the box colour (works for the red CI colour too). */
+.feature-box.download-box-dark .feature-box-icon-rounded .feature-box-icon-hover {
+    background-color: #ffffff !important;
+}
+
+.feature-box.download-box-dark:hover .feature-box-icon-rounded i {
+    color: var(--download-box-bg) !important;
 }
 
 /* Consent Tool */

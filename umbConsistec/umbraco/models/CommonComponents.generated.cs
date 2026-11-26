@@ -58,6 +58,14 @@ namespace Umbraco.Cms.Web.Common.PublishedModels
 		public virtual global::Umbraco.Cms.Core.Models.Link CallToAction => this.Value<global::Umbraco.Cms.Core.Models.Link>(_publishedValueFallback, "callToAction");
 
 		///<summary>
+		/// Dienst ausgelastet: Wird angezeigt, wenn das Mail-Limit erreicht ist (z. B. 2 Mails pro Minute) oder der Mailserver "too much mail" meldet.
+		///</summary>
+		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "17.8.2+6085291")]
+		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
+		[ImplementPropertyType("downloadBusyText")]
+		public virtual string DownloadBusyText => this.Value<string>(_publishedValueFallback, "downloadBusyText");
+
+		///<summary>
 		/// Button-Text: Beschriftung des Download-Buttons in der Box.
 		///</summary>
 		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "17.8.2+6085291")]
@@ -152,6 +160,14 @@ namespace Umbraco.Cms.Web.Common.PublishedModels
 		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
 		[ImplementPropertyType("downloadRateLimitText")]
 		public virtual string DownloadRateLimitText => this.Value<string>(_publishedValueFallback, "downloadRateLimitText");
+
+		///<summary>
+		/// Weiterlesen-Link: Erscheint unter langen Beschreibungen (mehr als 6 Zeilen) und öffnet den vollständigen Text in einem Dialog.
+		///</summary>
+		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Umbraco.ModelsBuilder.Embedded", "17.8.2+6085291")]
+		[global::System.Diagnostics.CodeAnalysis.MaybeNull]
+		[ImplementPropertyType("downloadReadMoreLabel")]
+		public virtual string DownloadReadMoreLabel => this.Value<string>(_publishedValueFallback, "downloadReadMoreLabel");
 
 		///<summary>
 		/// Wird gesendet

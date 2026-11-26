@@ -15,7 +15,10 @@ public static class ProtectedDownloadExtensions
             .Bind(builder.Config.GetSection("ProtectedDownloads"))
             .Validate(options => Enum.IsDefined(options.LinkExpiry),
                 "ProtectedDownloads:LinkExpiry must be Weekly, Fortnightly, or Monthly.")
+            .Validate(options => options.MailsPerMinute >= 0,
+                "ProtectedDownloads:MailsPerMinute must be 0 (no limit) or greater.")
             .ValidateOnStart();
+        builder.Services.AddSingleton<MailSendThrottle>();
         builder.Services.AddDataProtection();
         builder.Services.AddScoped<ProtectedDownloadLeadStore>();
         builder.Services.AddScoped<DownloadBoxTextService>();

@@ -10,6 +10,33 @@ function getCaptchaSdk() {
     return sdkPromise;
 }
 
+// Long descriptions are clamped by CSS; show "read more" only where text is actually cut off.
+function initializeDescriptions() {
+    const update = (description) => {
+        const button = description.nextElementSibling;
+        if (!button?.classList.contains("download-box-readmore")) return;
+        button.hidden = description.scrollHeight <= description.clientHeight + 1;
+    };
+    const observer = "ResizeObserver" in window
+        ? new ResizeObserver((entries) => entries.forEach((entry) => update(entry.target)))
+        : null;
+
+    for (const description of document.querySelectorAll("[data-download-description]")) {
+        update(description);
+        observer?.observe(description);
+    }
+    // Web fonts can change line breaks after the first check.
+    document.fonts?.ready.then(() =>
+        document.querySelectorAll("[data-download-description]").forEach(update));
+
+    for (const modal of document.querySelectorAll("[data-download-description-modal]")) {
+        // Same as the download modal: escape stacking contexts created by Block Grid animations.
+        document.body.append(modal);
+        modal.addEventListener("show.bs.modal", () => document.body.classList.add("download-modal-open"));
+        modal.addEventListener("hidden.bs.modal", () => document.body.classList.remove("download-modal-open"));
+    }
+}
+
 function initializeDownloads() {
     for (const modal of document.querySelectorAll("[data-download-modal]")) {
         // Block Grid animations can create stacking contexts around the card.
@@ -77,7 +104,9 @@ function initializeDownloads() {
                     credentials: "same-origin"
                 });
                 sent = response.status === 204;
-                status.textContent = sent ? form.dataset.success : ({
+                // 503 + Retry-After = mail server is at its sending limit ("service busy").
+                const busy = response.status === 503 && response.headers.has("Retry-After");
+                status.textContent = sent ? form.dataset.success : busy ? form.dataset.busy : ({
                     400: form.dataset.invalid,
                     422: form.dataset.verification,
                     429: form.dataset.rateLimit
@@ -94,4 +123,5 @@ function initializeDownloads() {
     }
 }
 
+initializeDescriptions();
 initializeDownloads();

@@ -10,6 +10,7 @@ namespace umbConsistec.Controllers;
 public sealed class ProtectedDownloadsController(
     ProtectedDownloadService downloads,
     ProtectedDownloadLeadStore leads,
+    MailSendThrottle mailThrottle,
     IWebHostEnvironment environment,
     ILogger<ProtectedDownloadsController> logger) : ControllerBase
 {
@@ -59,6 +60,10 @@ public sealed class ProtectedDownloadsController(
             if (link is null)
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
 
+            // The SMTP server only accepts a few mails per minute; don't even try beyond that.
+            if (!mailThrottle.TryAcquire())
+                return MailServiceBusy();
+
             await leads.CreateAsync(token, recipient.Address, grant, requestedAt.UtcDateTime);
             await downloads.SendLinkAsync(grant, recipient.Address, link);
             try
@@ -71,6 +76,13 @@ public sealed class ProtectedDownloadsController(
                 logger.LogWarning("Protected download email status could not be recorded ({ErrorType}).", error.GetType().Name);
             }
             return NoContent();
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested
+                                      && MailSendThrottle.IsServerRateLimit(error))
+        {
+            // "450 4.7.1 Error: too much mail from ..." – the mail server's own rate limit.
+            logger.LogWarning("Protected download email was rejected by the SMTP rate limit.");
+            return MailServiceBusy();
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
@@ -118,6 +130,13 @@ public sealed class ProtectedDownloadsController(
         {
             return NotFound();
         }
+    }
+
+    /// <summary>503 with Retry-After: tells the download box to show the "service busy" text.</summary>
+    private IActionResult MailServiceBusy()
+    {
+        Response.Headers.RetryAfter = "60";
+        return StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 
     private async Task RecordDownloadAsync(string token, DateTime startedAtUtc)

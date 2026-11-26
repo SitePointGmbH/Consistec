@@ -31,9 +31,14 @@
     var emailId = $"download-email-{Model.ContentKey:N}";
     var termsId = $"download-terms-{Model.ContentKey:N}";
     var texts = TextService.Get(german);
+    var hasDescription = !string.IsNullOrWhiteSpace(Model.Content.Description?.ToHtmlString());
+    var descriptionModalId = $"download-description-{Model.ContentKey:N}";
+    var boxColor = umbConsistec.Services.BoxColor.From(Model.Content.Value("backgroundColor"));
+    var boxColorClass = boxColor is null ? "" : boxColor.IsDark ? " download-box-colored download-box-dark" : " download-box-colored";
 }
 
-<div class="feature-box box-shadow-bottom">
+<div class="feature-box box-shadow-bottom@(boxColorClass)"
+     @(boxColor is null ? null : Html.Raw($"style=\"--download-box-bg: {boxColor.Hex};\""))>
     <div class="box-move-bottom-top pt-18 pb-18 ps-15 pe-15 transition-inner-all">
         <div class="feature-box-icon feature-box-icon-rounded light-hover w-120px h-120px rounded-circle mb-25px box-shadow-medium mx-auto">
             <i class="bi @(isProtected ? "bi-envelope-arrow-down" : "bi-cloud-download-fill")" aria-hidden="true"></i>
@@ -41,7 +46,14 @@
         </div>
         <div class="feature-box-content last-paragraph-no-margin overflow-hidden">
             <span class="d-inline-block fw-500 fs-18">@Model.Content.Title</span>
-            <p class="w-90 m-auto">@Html.Raw(Model.Content.Description)</p>
+            @if (hasDescription)
+            {
+                <div class="w-90 m-auto download-box-description" data-download-description>@Html.Raw(Model.Content.Description)</div>
+                <button type="button" class="download-box-readmore btn btn-link btn-small ls-05px align-self-center mt-10px"
+                        data-bs-toggle="modal" data-bs-target="#@descriptionModalId" aria-haspopup="dialog" hidden>
+                    @texts.ReadMoreLabel
+                </button>
+            }
             @if (ticket != null || (!string.IsNullOrWhiteSpace(fileUrl) && fileUrl != "#"))
             {
                 <div class="move-bottom-top mt-15px">
@@ -93,6 +105,7 @@
                           data-invalid="@texts.InvalidText"
                           data-verification="@texts.VerificationText"
                           data-rate-limit="@texts.RateLimitText"
+                          data-busy="@texts.BusyText"
                           data-error="@texts.UnavailableText">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="ticket" value="@ticket" />
@@ -116,5 +129,28 @@
             </div>
         </div>
     </div>
-    <script type="module" src="@Url.Content("~/js/download-box.js?v=4")"></script>
+}
+
+@if (hasDescription)
+{
+    <div class="modal fade" id="@descriptionModalId" tabindex="-1" aria-labelledby="@descriptionModalId-title"
+         aria-hidden="true" data-download-description-modal>
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content border-0 rounded-2">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5 fw-600 text-dark-gray mb-0" id="@descriptionModalId-title">@Model.Content.Title</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
+                            aria-label="@texts.CloseLabel"></button>
+                </div>
+                <div class="modal-body last-paragraph-no-margin">
+                    @Html.Raw(Model.Content.Description)
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ticket != null || hasDescription)
+{
+    <script type="module" src="@Url.Content("~/js/download-box.js?v=6")"></script>
 }
