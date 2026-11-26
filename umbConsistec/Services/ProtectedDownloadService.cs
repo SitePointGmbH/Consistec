@@ -5,8 +5,6 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.Configuration.Models;
-using Umbraco.Cms.Core.Mail;
-using Umbraco.Cms.Core.Models.Email;
 
 namespace umbConsistec.Services;
 
@@ -18,6 +16,8 @@ public sealed class ProtectedDownloadOptions
     public ProtectedDownloadLinkExpiry LinkExpiry { get; set; } = ProtectedDownloadLinkExpiry.Weekly;
     /// <summary>Max. outgoing mails per minute for the whole site (0 = no limit). Matches the SMTP server limit.</summary>
     public int MailsPerMinute { get; set; } = 2;
+    /// <summary>Writes the SMTP dialogue (passwords redacted) to umbraco/Logs/smtp-protocol-*.txt. For troubleshooting only.</summary>
+    public bool SmtpProtocolLog { get; set; }
 }
 
 public enum ProtectedDownloadLinkExpiry { Weekly, Fortnightly, Monthly }
@@ -30,7 +30,7 @@ public sealed class ProtectedDownloadService(
     IDataProtectionProvider dataProtection,
     IOptions<ProtectedDownloadOptions> options,
     IOptionsMonitor<GlobalSettings> globalSettings,
-    IEmailSender emailSender,
+    ProtectedDownloadMailSender mailSender,
     DownloadBoxTextService texts,
     HttpClient httpClient)
 {
@@ -59,8 +59,7 @@ public sealed class ProtectedDownloadService(
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(SiteKey)
         && !string.IsNullOrWhiteSpace(options.Value.ApiKey)
-        && !string.IsNullOrWhiteSpace(globalSettings.CurrentValue.Smtp?.From)
-        && emailSender.CanSendRequiredEmail();
+        && mailSender.IsConfigured;
 
     public async Task<string?> StoreUploadAsync(IFormFile upload, CancellationToken cancellationToken)
     {
@@ -160,13 +159,8 @@ public sealed class ProtectedDownloadService(
         var mailTexts = texts.Get(grant.German);
         var body = await ProtectedDownloadEmailTemplate.RenderAsync(environment.ContentRootPath, mailTexts, fileName,
             downloadUrl, validThrough, grant.German);
-        var message = new EmailMessage(
-            globalSettings.CurrentValue.Smtp!.From!,
-            email,
-            ProtectedDownloadEmailTemplate.FillText(mailTexts.MailSubject, fileName, validThrough),
-            body,
-            true);
-        await emailSender.SendAsync(message, "ProtectedDownload", true, TimeSpan.FromSeconds(30));
+        var subject = ProtectedDownloadEmailTemplate.FillText(mailTexts.MailSubject, fileName, validThrough);
+        await mailSender.SendAsync(email, subject, body, CancellationToken.None);
     }
 
     internal static string GetDownloadName(string fileName)

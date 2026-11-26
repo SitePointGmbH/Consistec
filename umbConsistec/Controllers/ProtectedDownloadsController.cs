@@ -2,6 +2,8 @@ using System.Net.Mail;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
+using Umbraco.Cms.Core.Configuration.Models;
 using umbConsistec.Services;
 
 namespace umbConsistec.Controllers;
@@ -11,6 +13,7 @@ public sealed class ProtectedDownloadsController(
     ProtectedDownloadService downloads,
     ProtectedDownloadLeadStore leads,
     MailSendThrottle mailThrottle,
+    IOptionsMonitor<GlobalSettings> globalSettings,
     IWebHostEnvironment environment,
     ILogger<ProtectedDownloadsController> logger) : ControllerBase
 {
@@ -81,13 +84,21 @@ public sealed class ProtectedDownloadsController(
                                       && MailSendThrottle.IsServerRateLimit(error))
         {
             // "450 4.7.1 Error: too much mail from ..." – the mail server's own rate limit.
-            logger.LogWarning("Protected download email was rejected by the SMTP rate limit.");
+            logger.LogWarning("Protected download email was rejected by the SMTP rate limit: {SmtpError}.",
+                SmtpErrorDescription.Describe(error));
             return MailServiceBusy();
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
             // Avoid logging email addresses, captcha tokens, or attachment paths.
-            logger.LogWarning("Protected download delivery failed ({ErrorType}).", error.GetType().Name);
+            // Server answer + SMTP config (never the password) to diagnose connection/login/relay problems.
+            var smtp = globalSettings.CurrentValue.Smtp;
+            logger.LogWarning(
+                "Protected download delivery failed ({ErrorType}): {SmtpError}. SMTP config: Host={SmtpHost}, Port={SmtpPort}, " +
+                "Security={SmtpSecurity}, From={SmtpFrom}, UsernameSet={SmtpUsernameSet}, PasswordSet={SmtpPasswordSet}.",
+                error.GetType().Name, SmtpErrorDescription.Describe(error),
+                smtp?.Host, smtp?.Port, smtp?.SecureSocketOptions, smtp?.From,
+                !string.IsNullOrEmpty(smtp?.Username), !string.IsNullOrEmpty(smtp?.Password));
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
     }

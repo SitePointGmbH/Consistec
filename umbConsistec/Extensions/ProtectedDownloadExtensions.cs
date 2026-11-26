@@ -19,6 +19,7 @@ public static class ProtectedDownloadExtensions
                 "ProtectedDownloads:MailsPerMinute must be 0 (no limit) or greater.")
             .ValidateOnStart();
         builder.Services.AddSingleton<MailSendThrottle>();
+        builder.Services.AddSingleton<ProtectedDownloadMailSender>();
         builder.Services.AddDataProtection();
         builder.Services.AddScoped<ProtectedDownloadLeadStore>();
         builder.Services.AddScoped<DownloadBoxTextService>();
